@@ -1,0 +1,638 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PhishDetect - Fast Detection</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Quicksand', sans-serif;
+            background: linear-gradient(135deg, #ffdde1 0%, #f9c6d3 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            overflow: hidden;
+        }
+
+        .header {
+            background: #3E2723;
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+
+        .header h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+        }
+
+        .header p {
+            opacity: 0.95;
+            font-size: 1.1em;
+        }
+
+        .content {
+            padding: 40px;
+        }
+
+        .input-group {
+            margin-bottom: 30px;
+        }
+
+        label {
+            display: block;
+            font-weight: 600;
+            margin-bottom: 10px;
+            color: #333;
+            font-size: 1.1em;
+        }
+
+        .url-input {
+            width: 100%;
+            padding: 15px;
+            font-size: 1em;
+            border: 2px solid #e0e0e0;
+            border-radius: 10px;
+            transition: all 0.3s;
+            font-family: sans-serif;
+        }
+
+        .url-input:focus {
+            outline: none;
+            border-color: #D4A5B0;
+            box-shadow: 0 0 0 3px rgba(102,126,234,0.1);
+        }
+
+        .check-btn {
+            width: 100%;
+            padding: 15px;
+            background: linear-gradient(135deg, #FFE0E6 0%, #FFC0D0 100%);
+            color: white;
+            border: none;
+            border-radius: 10px;
+            font-size: 1.1em;
+            font-weight: 600;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+
+        .check-btn:hover {
+            transform: translateY(-2px);
+        }
+
+        .check-btn:active {
+            transform: translateY(0);
+        }
+
+        .result {
+            margin-top: 30px;
+            padding: 25px;
+            border-radius: 15px;
+            display: none;
+            animation: slideIn 0.5s ease;
+        }
+
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateY(-20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .result.safe {
+            background: #d4edda;
+            border: 2px solid #28a745;
+        }
+
+        .result.phishing {
+            background: #f8d7da;
+            border: 2px solid #dc3545;
+        }
+
+        .verdict {
+            font-size: 1.8em;
+            font-weight: bold;
+            margin-bottom: 15px;
+        }
+
+        .confidence {
+            font-size: 1.2em;
+            margin-bottom: 10px;
+        }
+
+        .score {
+            font-size: 1.1em;
+            margin-bottom: 10px;
+        }
+
+        .reasons {
+            margin-top: 15px;
+            padding-top: 15px;
+            border-top: 1px solid rgba(0,0,0,0.1);
+        }
+
+        .reasons ul {
+            margin-left: 20px;
+            margin-top: 10px;
+        }
+
+        .reasons li {
+            margin: 5px 0;
+        }
+
+        .loading {
+            display: none;
+            text-align: center;
+            margin-top: 20px;
+        }
+
+        .spinner {
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #c28a8a;;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .footer {
+            display: grid;
+            align-items: end;          
+            justify-items: center;     
+            padding: 20px;
+            background: #fcfeff;
+            color: #707070;
+            font-size: 0.5em;
+        }
+
+        .api-badge {
+            display: inline-block;
+            background: #28a745;
+            color: white;
+            padding: 3px 10px;
+            border-radius: 20px;
+            font-size: 0.7em;
+            margin-left: 10px;
+            vertical-align: middle;
+        }
+        
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>PhishDetect (Girlsss)</h1>
+        </div>
+
+        <div class="content">
+            <div class="input-group">
+                <label>Enter URL to analyze:</label>
+                <input type="text" id="urlInput" class="url-input" placeholder="https://example.com/login">
+            </div>
+
+            <button class="check-btn" onclick="detectPhishing()">
+                Detect Phishing
+            </button>
+
+            <div class="loading" id="loading">
+                <div class="spinner"></div>
+                <p style="margin-top: 10px;">Analyzing URL patterns...</p>
+                <p style="font-size: 0.9em; color: #666;">Results in seconds</p>
+            </div>
+
+            <div id="result" class="result"></div>
+
+        <div class="footer">
+            Detection Methods: URL Patterns • SSL Analysis • Keyword Matching • Brand Impersonation Detection
+        </div>
+    </div>
+
+
+    <script>
+        // Configuration - Update this if your PHP files are in a different location
+        const SAFE_BROWSING_API_ENDPOINT = 'safe-browsing-proxy.php';
+        
+        // Levenshtein distance for fuzzy matching
+        function levenshteinDistance(a, b) {
+            const matrix = [];
+            
+            for (let i = 0; i <= b.length; i++) {
+                matrix[i] = [i];
+            }
+            for (let j = 0; j <= a.length; j++) {
+                matrix[0][j] = [j];
+            }
+            
+            for (let i = 1; i <= b.length; i++) {
+                for (let j = 1; j <= a.length; j++) {
+                    if (b.charAt(i-1) === a.charAt(j-1)) {
+                        matrix[i][j] = matrix[i-1][j-1];
+                    } else {
+                        matrix[i][j] = Math.min(
+                            matrix[i-1][j-1] + 1,
+                            matrix[i][j-1] + 1,
+                            matrix[i-1][j] + 1
+                        );
+                    }
+                }
+            }
+            return matrix[b.length][a.length];
+        }
+        
+        // Character substitution detection
+        function detectCharacterSubstitution(domain, brand) {
+            const substitutions = {
+                '0': 'o', '1': 'i', '1': 'l', '3': 'e', '4': 'a', '5': 's',
+                '7': 't', '@': 'a', '$': 's', '!': 'i', '+': 't', '2': 'z'
+            };
+            
+            let normalized = domain.toLowerCase();
+            for (let [fake, real] of Object.entries(substitutions)) {
+                normalized = normalized.split(fake).join(real);
+            }
+            
+            if (normalized.includes(brand) && !domain.includes(brand)) {
+                return true;
+            }
+            
+            for (let i = 0; i <= brand.length; i++) {
+                const missingChar = brand.slice(0, i) + brand.slice(i + 1);
+                if (domain === missingChar || domain.includes(missingChar + '.')) {
+                    return true;
+                }
+            }
+            
+            for (let i = 0; i <= brand.length; i++) {
+                const extraChar = brand.slice(0, i) + 'x' + brand.slice(i);
+                if (domain === extraChar || domain.includes(extraChar + '.')) {
+                    return true;
+                }
+            }
+            
+            return false;
+        }
+        
+        // Main heuristic analysis
+        function analyzeURL(url) {
+            let score = 0;
+            let reasons = [];
+            let detectedBrand = null;
+            
+            try {
+                const urlObj = new URL(url);
+                const domain = urlObj.hostname.toLowerCase();
+                const path = urlObj.pathname.toLowerCase();
+                const fullUrl = url.toLowerCase();
+                
+                // High Risk Signals
+                
+                const suspiciousTLDs = ['.tk', '.top', '.xyz', '.ml', '.ga', '.cf', '.gq', '.bid', '.date', '.download', '.click', '.link'];
+                if (suspiciousTLDs.some(tld => domain.endsWith(tld))) {
+                    score += 8;
+                    reasons.push("Suspicious TLD used by phishers (.tk, .xyz, .ml, etc.)");
+                }
+                
+                if (url.includes('@')) {
+                    score += 10;
+                    reasons.push("CRITICAL: Contains @ symbol - hides real domain");
+                }
+                
+                if (/\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}/.test(domain)) {
+                    score += 10;
+                    reasons.push("CRITICAL: Uses IP address instead of domain name");
+                }
+                
+                // Brand impersonation with homograph detection
+                const brands = ['paypal', 'apple', 'microsoft', 'amazon', 'google', 'facebook', 
+                               'netflix', 'dropbox', 'instagram', 'linkedin', 'gmail', 'yahoo', 
+                               'outlook', 'office365', 'adobe', 'chase', 'bankofamerica', 'wellsfargo',
+                               'venmo', 'cashapp', 'zelle', 'ebay', 'walmart', 'target', 'bestbuy'];
+                
+                for (let brand of brands) {
+                    const legitDomains = [`${brand}.com`, `${brand}.org`, `${brand}.net`, `www.${brand}.com`, `www.${brand}.org`];
+                    const isLegit = legitDomains.some(legit => domain === legit || domain.endsWith('.' + legit));
+                    
+                    if (domain.includes(brand) && !isLegit) {
+                        score += 15;
+                        reasons.push(`CRITICAL: Brand impersonation - '${brand}' in suspicious domain`);
+                        detectedBrand = brand;
+                        break;
+                    }
+                    
+                    if (detectCharacterSubstitution(domain, brand) && !isLegit) {
+                        score += 20;
+                        reasons.push(`CRITICAL: Homograph attack - '${domain}' impersonates '${brand}.com' (character substitution like 1 to l, 0 to o)`);
+                        detectedBrand = brand;
+                        break;
+                    }
+                    
+                    const domainClean = domain.replace(/\.com$|\.org$|\.net$|\.co$|\.io$/, '');
+                    const distance = levenshteinDistance(domainClean, brand);
+                    
+                    if (distance === 1 && !isLegit && domainClean.length > 3) {
+                        score += 18;
+                        reasons.push(`CRITICAL: Typosquatting - '${domain}' is 1 character different from '${brand}.com'`);
+                        detectedBrand = brand;
+                        break;
+                    }
+                    if (distance === 2 && !isLegit && domainClean.length > 3) {
+                        score += 10;
+                        reasons.push(`HIGH RISK: Suspicious domain - '${domain}' is similar to '${brand}.com' (${distance} character difference)`);
+                        detectedBrand = brand;
+                        break;
+                    }
+                    
+                    if ((domain.includes(brand + '-') || domain.includes('.' + brand + '.')) && !isLegit) {
+                        score += 12;
+                        reasons.push(`CRITICAL: Brand in subdomain - uses '${brand}' deceptively`);
+                        detectedBrand = brand;
+                        break;
+                    }
+                }
+                
+                // Medium Risk Signals
+                
+                if (url.length > 75) {
+                    score += 3;
+                    reasons.push("Unusually long URL (common in phishing)");
+                }
+                
+                if (domain.split('-').length > 3) {
+                    score += 3;
+                    reasons.push("Multiple hyphens in domain name");
+                }
+                
+                const subdomainCount = domain.split('.').length - (domain.split('.').pop() === 'com' ? 2 : 1);
+                if (subdomainCount > 2) {
+                    score += 2;
+                    reasons.push("Many subdomains (can hide real destination)");
+                }
+                
+                const suspiciousKeywords = ['login', 'verify', 'secure', 'account', 'update', 'confirm', 
+                                           'signin', 'validate', 'authenticate', 'security', 'wallet', 
+                                           'payment', 'banking', 'credential', 'password', '2fa', 'mfa'];
+                for (let kw of suspiciousKeywords) {
+                    if (fullUrl.includes(kw)) {
+                        score += 2;
+                        reasons.push(`Contains suspicious keyword: '${kw}'`);
+                        break;
+                    }
+                }
+                
+                if (!url.startsWith('https://')) {
+                    score += 8;
+                    reasons.push("No HTTPS/SSL - Login pages MUST use HTTPS");
+                }
+                
+                if (/\d/.test(domain) && !detectedBrand) {
+                    score += 2;
+                    reasons.push("Domain contains numbers (often suspicious for brand domains)");
+                }
+                
+                const shorteners = ['bit.ly', 'tinyurl', 'shorturl', 'goo.gl', 'ow.ly', 'is.gd', 'buff.ly'];
+                if (shorteners.some(s => domain.includes(s))) {
+                    score += 5;
+                    reasons.push("URL shortener detected - hides real destination");
+                }
+                
+                if (score === 0) {
+                    reasons.push("Clean URL structure");
+                    reasons.push("Valid domain format");
+                    if (url.startsWith('https://')) {
+                        reasons.push("HTTPS/SSL enabled");
+                    }
+                    reasons.push("No suspicious patterns detected");
+                }
+                
+            } catch (e) {
+                score += 10;
+                reasons.push("Invalid URL format - possible malformed phishing URL");
+            }
+            
+            const isPhish = score >= 12;
+            let confidence;
+            if (score === 0) {
+                confidence = 100;
+            } else if (score >= 25) {
+                confidence = 100;
+            } else {
+                confidence = Math.min(98, Math.floor((score / 28) * 100));
+            }
+            
+            return {
+                url: url,
+                isPhish: isPhish,
+                confidence: confidence,
+                score: Math.min(score, 28),
+                reasons: reasons,
+                verdict: isPhish ? 'PHISHING SUSPECTED' : 'SAFE',
+                verdictIcon: isPhish ? '[!]' : '[OK]'
+            };
+        }
+        
+        // Google Safe Browsing API check
+        async function checkGoogleSafeBrowsing(url) {
+            try {
+                const response = await fetch(SAFE_BROWSING_API_ENDPOINT, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ url: url })
+                });
+                
+                if (!response.ok) {
+                    throw new Error(`API returned ${response.status}`);
+                }
+                
+                return await response.json();
+            } catch (error) {
+                console.error('Safe Browsing API error:', error);
+                return { isMalicious: false, error: true, errorMessage: error.message };
+            }
+        }
+        
+        // Report to Google Safe Browsing
+        function reportToGoogle(url) {
+        const reportUrl = `https://safebrowsing.google.com/safebrowsing/report_phish/?url=${encodeURIComponent(url)}`;
+        window.open(reportUrl, '_blank');
+    alert('Google Safe Browsing report page opened. Please complete the captcha and submit the report manually.');
+}
+        
+        
+        // Combine heuristic and Google results
+        async function combineResults(heuristicResult) {
+            updateLoadingMessage('Checking Google Safe Browsing database...');
+            
+            let safeBrowsingResult = null;
+            try {
+                safeBrowsingResult = await checkGoogleSafeBrowsing(heuristicResult.url);
+            } catch (error) {
+                console.error('Safe Browsing API error:', error);
+                safeBrowsingResult = { isMalicious: false, error: true };
+            }
+            
+            if (safeBrowsingResult.isMalicious) {
+                const threatList = safeBrowsingResult.threatTypes ? safeBrowsingResult.threatTypes.join(', ') : 'Malicious';
+                return {
+                    ...heuristicResult,
+                    isPhish: true,
+                    confidence: 100,
+                    score: 28,
+                    verdict: 'PHISHING/MALWARE CONFIRMED',
+                    verdictIcon: '[!!!]',
+                    googleFlagged: true,
+                    threatTypes: safeBrowsingResult.threatTypes,
+                    reasons: [
+                        `Google Safe Browsing: Confirmed malicious (${threatList})`,
+                        ...heuristicResult.reasons.filter(r => !r.includes('Clean') && !r.includes('Valid'))
+                    ]
+                };
+            }
+            
+            if (!safeBrowsingResult.error) {
+                heuristicResult.reasons.unshift('Google Safe Browsing: No threats detected in their database');
+                heuristicResult.reasons.unshift('Combining heuristic analysis with Google threat intelligence');
+            } else {
+                heuristicResult.reasons.unshift('Google Safe Browsing: API unavailable (using heuristic only)');
+            }
+            
+            if (heuristicResult.isPhish && !safeBrowsingResult.isMalicious && !safeBrowsingResult.error) {
+                heuristicResult.reasons.push('Note: Google Safe Browsing has not flagged this yet (new or low-traffic site)');
+                heuristicResult.reasons.push('Consider reporting this URL to Google using the button below');
+                heuristicResult.confidence = Math.min(heuristicResult.confidence, 85);
+            }
+            
+            return heuristicResult;
+        }
+        
+        function updateLoadingMessage(message) {
+            const loadingMsg = document.getElementById('loadingMessage');
+            if (loadingMsg) {
+                loadingMsg.textContent = message;
+            }
+        }
+        
+        function displayResult(result) {
+            const resultDiv = document.getElementById('result');
+            resultDiv.className = `result ${result.isPhish ? 'phishing' : 'safe'}`;
+            
+            let googleBadge = '';
+            if (result.googleFlagged) {
+                googleBadge = '<div class="google-badge">Flagged by Google Safe Browsing</div>';
+            }
+            
+            let reportButton = '';
+            if (result.isPhish && !result.googleFlagged) {
+                reportButton = `
+                    <button id="reportBtn" class="report-btn" onclick="reportToGoogle('${result.url.replace(/'/g, "\\'")}')">
+                        Report to Google Safe Browsing
+                    </button>
+                `;
+            }
+            
+            let reasonsHTML = '';
+            if (result.reasons && result.reasons.length > 0) {
+                reasonsHTML = `
+                    <div class="reasons">
+                        <strong>Analysis Details:</strong>
+                        <ul>
+                            ${result.reasons.map(r => `<li>${r}</li>`).join('')}
+                        </ul>
+                    </div>
+                `;
+            }
+            
+            let riskLevel = '';
+            if (result.score >= 20) {
+                riskLevel = '<span class="status-badge" style="background:#dc3545; color:white;">Extreme Risk</span>';
+            } else if (result.score >= 12) {
+                riskLevel = '<span class="status-badge" style="background:#ffc107; color:#333;">High Risk</span>';
+            } else if (result.score >= 5) {
+                riskLevel = '<span class="status-badge" style="background:#ffc107; color:#333;">Medium Risk</span>';
+            } else {
+                riskLevel = '<span class="status-badge" style="background:#28a745; color:white;">Low Risk</span>';
+            }
+            
+            resultDiv.innerHTML = `
+                ${googleBadge}
+                <div class="verdict">${result.verdictIcon} ${result.verdict} ${riskLevel}</div>
+                <div class="confidence">Confidence: ${result.confidence}%</div>
+                <div class="score">Risk Score: ${result.score}/28</div>
+                ${reasonsHTML}
+                ${reportButton}
+                <div style="margin-top: 15px; font-size: 0.9em; color: #666;">
+                    Analyzed: ${result.url}
+                </div>
+                <div style="margin-top: 10px; font-size: 0.85em; color: #0066cc;">
+                    Detection Engine: Google Safe Browsing + Heuristics (Homograph, Typosquatting, SSL)
+                </div>
+            `;
+            
+            resultDiv.style.display = 'block';
+        }
+        
+        async function detectPhishing() {
+            const urlInput = document.getElementById('urlInput');
+            let url = urlInput.value.trim();
+            
+            if (!url) {
+                alert('Please enter a URL to check');
+                return;
+            }
+            
+            if (!url.startsWith('http')) {
+                url = 'https://' + url;
+            }
+            
+            document.getElementById('loading').style.display = 'block';
+            document.getElementById('result').style.display = 'none';
+            updateLoadingMessage('Running heuristic analysis (homograph, typosquatting, SSL)...');
+            
+            setTimeout(async () => {
+                const heuristicResult = analyzeURL(url);
+                const finalResult = await combineResults(heuristicResult);
+                
+                document.getElementById('loading').style.display = 'none';
+                displayResult(finalResult);
+            }, 100);
+        }
+        
+        function setExample(url) {
+            document.getElementById('urlInput').value = url;
+            detectPhishing();
+        }
+        
+        document.getElementById('urlInput').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                detectPhishing();
+            }
+        });
+        
+        console.log('Advanced Phishing Detector Ready');
+    </script>
+</body>
+</html>
